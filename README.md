@@ -111,7 +111,8 @@ Season artwork and title cards are flat files in the show folder. KAM does not u
 
 ## Requirements
 
-- **Docker** (Linux, Unraid, macOS, or Windows).
+- **Docker** (Linux, Unraid, macOS, or Windows) on an x86-64 or ARM64 machine
+  (images are published for `linux/amd64` and `linux/arm64`).
 - **Plex Media Server** and a Plex token
   ([how to find your token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/)).
 - **Kometa** set up to create asset folders (see below).
