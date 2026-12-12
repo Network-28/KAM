@@ -23,5 +23,9 @@ COPY --from=frontend-build /workspace/app/web /app/app/web
 ENV PYTHONPATH=/app
 EXPOSE 8000
 
+COPY docker/entrypoint.sh /usr/local/bin/kam-entrypoint
+RUN chmod 0755 /usr/local/bin/kam-entrypoint
+ENTRYPOINT ["/usr/local/bin/kam-entrypoint"]
+
 # IMPORTANT: use the package, not the (renamed) kam_runner.py
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
