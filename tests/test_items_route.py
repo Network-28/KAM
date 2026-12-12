@@ -299,3 +299,59 @@ def test_item_rows_sort_defaults_to_title(items_env):
     importlib.import_module("app.routers.items")._sort_item_rows(rows, "unexpected")
 
     assert [row["title"] for row in rows] == ["alpha", "Zebra"]
+
+
+def _count_plex_calls(items_env, monkeypatch):
+    calls = []
+    original = items_env.items_router._plex_list
+
+    def counting(path, params=None):
+        calls.append(path)
+        return original(path, params)
+
+    monkeypatch.setattr(items_env.items_router, "_plex_list", counting)
+    return calls
+
+
+def test_library_listing_is_reused_across_pages(items_env, monkeypatch):
+    calls = _count_plex_calls(items_env, monkeypatch)
+
+    first = items_env.call(page=1, page_size=1)
+    second = items_env.call(page=2, page_size=1)
+    not_ready = items_env.call(not_ready_only=True)
+    counts = items_env.call(counts_only=True)
+
+    assert len(calls) == 2  # one movies and one shows listing, not one per request
+    assert first["items"][0]["ratingKey"] != second["items"][0]["ratingKey"]
+    assert counts["not_ready_count"] == not_ready["not_ready_count"] == 1
+
+
+def test_library_listing_cache_reflects_new_folders(items_env, monkeypatch):
+    first = {it["ratingKey"]: it for it in items_env.call()["items"]}
+    assert first["22"]["assetReady"] is False
+
+    (items_env.folder.parent / "Needs Assets (2020)").mkdir()
+    second = {it["ratingKey"]: it for it in items_env.call()["items"]}
+
+    assert second["22"]["assetReady"] is True
+
+
+def test_library_listing_cache_can_be_turned_off(items_env, monkeypatch):
+    monkeypatch.setenv("KAM_LIBRARY_CACHE_SECONDS", "0")
+    calls = _count_plex_calls(items_env, monkeypatch)
+
+    items_env.call()
+    items_env.call()
+
+    assert len(calls) == 4
+
+
+def test_saving_settings_drops_cached_listings(items_env, monkeypatch):
+    calls = _count_plex_calls(items_env, monkeypatch)
+    items_env.call()
+
+    settings = importlib.import_module("app.services.settings")
+    settings.save_settings({"plexUrl": "http://plex.test", "theme": "light"})
+    items_env.call()
+
+    assert len(calls) == 4

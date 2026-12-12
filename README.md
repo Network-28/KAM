@@ -315,6 +315,7 @@ variables cover paths and deployment options.
 |---|---|---|
 | `PLEX_VERIFY_SSL` | `true` | Set to `false` for a Plex server with a self-signed HTTPS certificate. |
 | `KAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, or `ERROR`. |
+| `KAM_LIBRARY_CACHE_SECONDS` | `60` | How long the library page reuses a Plex library listing. `0` always asks Plex. Cleanup audits always ask Plex. |
 
 ### Authentication and access
 
