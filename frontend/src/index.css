@@ -436,12 +436,6 @@ a.btn:focus,
   outline: none;
 }
 
-.library-select {
-  width: 100%;
-  flex: 0 1 230px;
-  min-width: 200px;
-}
-
 .library-search {
   width: 100%;
   flex: 1 1 280px;
@@ -1717,14 +1711,6 @@ main {
   gap: 24px;
 }
 
-.settings-foundation-grid,
-.settings-management-grid {
-  display: grid;
-  gap: 20px;
-  align-items: start;
-  min-width: 0;
-}
-
 .settings-card {
   background: var(--card);
   border: 1px solid var(--border);
@@ -1915,19 +1901,6 @@ main {
   margin: 0;
 }
 
-.settings-section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-.settings-section h3 {
-  margin: 0;
-  font-size: 16px;
-}
-
 .settings-input {
   display: flex;
   flex-direction: column;
@@ -1941,74 +1914,6 @@ main {
 
 .settings-input input {
   width: 100%;
-}
-
-.settings-config-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.settings-config-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.settings-auth-mode {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.settings-radio {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.02);
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.settings-radio input[type='radio'] {
-  margin: 0;
-}
-
-.settings-form fieldset[disabled] .settings-radio {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.settings-radio:has(input:disabled) {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.settings-radio:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.settings-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.settings-global-actions {
-  margin: 16px 0;
-}
-
-.settings-global-actions-top {
-  margin-top: 0;
-}
-
-.settings-global-actions-bottom {
-  margin-bottom: 0;
 }
 
 .settings-status {
@@ -2032,103 +1937,9 @@ main {
   color: #93c5fd;
 }
 
-.settings-libraries-toolbar {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.settings-libraries-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.settings-libraries-toolbar button,
-.library-actions button {
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--fg);
-  border-radius: 10px;
-  padding: 6px 10px;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.settings-libraries-toolbar button:hover,
-.settings-libraries-toolbar button:focus,
-.library-actions button:hover,
-.library-actions button:focus {
-  border-color: var(--accent);
-  color: var(--accent);
-  outline: none;
-}
-
-.settings-libraries-table-wrapper {
-  overflow-x: auto;
-  min-width: 0;
-}
-
 .settings-libraries-status {
   margin: 0 0 12px;
   color: var(--muted);
-}
-
-.settings-libraries-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  min-width: 820px;
-}
-
-.settings-libraries-table .library-select-col {
-  width: 44px;
-}
-
-.settings-libraries-table .library-name-col {
-  width: 124px;
-}
-
-.settings-libraries-table .library-status-col {
-  width: 112px;
-}
-
-.settings-libraries-table .library-actions-col {
-  width: 210px;
-}
-
-.settings-libraries-table th,
-.settings-libraries-table td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-  vertical-align: top;
-}
-
-.settings-libraries-table tbody tr:last-child th,
-.settings-libraries-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-.settings-libraries-table code {
-  font-size: 13px;
-  overflow-wrap: anywhere;
-  word-break: normal;
-}
-
-.settings-libraries-table .collection-suggestions {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.settings-exclusions-toolbar {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.settings-exclusions-toolbar button {
-  min-width: 160px;
 }
 
 .settings-exclusions-empty {
@@ -2194,37 +2005,6 @@ main {
   min-width: 120px;
 }
 
-.settings-libraries-table .collection-suggestions code {
-  font-size: 12px;
-}
-
-.settings-libraries-table tr.is-dirty {
-  background: rgba(94, 161, 255, 0.08);
-}
-
-.settings-libraries-table tr.library-override-row th,
-.settings-libraries-table tr.library-override-row td {
-  padding-top: 8px;
-  padding-bottom: 8px;
-}
-
-.settings-libraries-table tr.library-override-row th {
-  padding-left: 40px;
-  font-weight: 500;
-}
-
-.settings-libraries-table .library-name.override-name {
-  font-weight: 600;
-}
-
-.library-select {
-  text-align: center;
-}
-
-.library-name {
-  font-weight: 600;
-}
-
 .library-meta {
   display: flex;
   flex-wrap: wrap;
@@ -2240,27 +2020,6 @@ main {
   padding: 2px 6px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
-}
-
-.placeholder {
-  color: var(--muted);
-  font-style: italic;
-}
-
-.status-unsaved {
-  color: #fca5a5;
-  font-weight: 600;
-}
-
-.library-actions {
-  width: 210px;
-}
-
-.library-action-buttons {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
 }
 
 @media (max-width: 980px) {
@@ -2287,11 +2046,6 @@ main {
   .library-pagination-footer .pager {
     width: 100%;
     justify-content: space-between;
-  }
-
-  .library-select {
-    grid-column: 1;
-    grid-row: 1;
   }
 
   .library-search {
@@ -2327,56 +2081,6 @@ main {
   }
 }
 
-@media (min-width: 640px) {
-  .settings-libraries-toolbar {
-    flex-direction: row;
-    justify-content: space-between;
-    align-items: center;
-  }
-}
-
-@media (min-width: 640px) {
-  .settings-foundation-grid {
-    grid-template-columns: minmax(260px, 1fr) minmax(340px, 1.15fr);
-  }
-
-  .settings-card--plex {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (min-width: 768px) {
-  .library-action-buttons {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-}
-
-@media (min-width: 1080px) {
-  .settings-foundation-grid {
-    grid-template-columns: minmax(220px, 0.75fr) repeat(2, minmax(320px, 1fr));
-  }
-
-  .settings-card--plex {
-    grid-column: auto;
-  }
-}
-
-@media (min-width: 1240px) {
-  .settings-management-grid {
-    grid-template-columns: minmax(760px, 2fr) minmax(360px, 1fr);
-    align-items: start;
-  }
-
-  .settings-card--exclusions .settings-exclusion-row {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .settings-card--exclusions .settings-exclusion-include {
-    align-self: flex-end;
-  }
-}
 
 .folder-targets {
   display: inline-flex;

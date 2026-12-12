@@ -18,6 +18,13 @@ vi.mock('../../hooks/AuthProvider.jsx', () => ({
   }),
 }));
 
+const renderSettings = (tab) =>
+  render(
+    <MemoryRouter initialEntries={[tab ? `/settings?tab=${tab}` : '/settings']}>
+      <SettingsPage />
+    </MemoryRouter>
+  );
+
 describe('SettingsPage', () => {
   afterEach(() => {
     vi.clearAllMocks();
@@ -84,20 +91,18 @@ describe('SettingsPage', () => {
       isItemExcluded: vi.fn(() => false),
     });
 
-    render(
-      <MemoryRouter>
-        <SettingsPage />
-      </MemoryRouter>
-    );
+    renderSettings('libraries');
 
     expect(screen.getByRole('heading', { name: /Plex Libraries/i })).toBeInTheDocument();
-    expect(screen.getByText('Movies')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Movies' })).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Plex' }));
     fireEvent.click(
-      screen.getByLabelText('Send artwork to Plex automatically after uploads')
+      screen.getByLabelText(/Send artwork to Plex automatically after uploads/)
     );
     expect(updateSettings).toHaveBeenCalledWith({ autoApplyToPlex: true });
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Libraries' }));
     const bulkButton = screen.getByRole('button', { name: /Set asset folder for selected/i });
     expect(bulkButton).toBeDisabled();
 
@@ -106,11 +111,7 @@ describe('SettingsPage', () => {
     expect(moviesCheckbox).toBeChecked();
     expect(bulkButton).not.toBeDisabled();
 
-    const revertButtons = screen.getAllByRole('button', { name: /Revert/i });
-    expect(revertButtons).toHaveLength(2);
-    revertButtons.forEach((button) => {
-      expect(button).toBeDisabled();
-    });
+    expect(screen.getByRole('button', { name: /Revert/i })).toBeDisabled();
   });
 
   it('shows the setup health check report', async () => {
@@ -265,11 +266,7 @@ describe('SettingsPage', () => {
       isItemExcluded: vi.fn(() => false),
     });
 
-    render(
-      <MemoryRouter>
-        <SettingsPage />
-      </MemoryRouter>
-    );
+    renderSettings('login');
 
     fireEvent.click(screen.getByRole('radio', { name: 'Reverse proxy auth' }));
 
@@ -322,11 +319,7 @@ describe('SettingsPage', () => {
       isItemExcluded: vi.fn(() => false),
     });
 
-    render(
-      <MemoryRouter>
-        <SettingsPage />
-      </MemoryRouter>
-    );
+    renderSettings('login');
 
     expect(screen.getByRole('radio', { name: 'Reverse proxy auth' })).toBeChecked();
     expect(screen.queryByLabelText('Login username')).not.toBeInTheDocument();
@@ -368,11 +361,7 @@ describe('SettingsPage', () => {
       isItemExcluded: vi.fn(() => false),
     });
 
-    render(
-      <MemoryRouter>
-        <SettingsPage />
-      </MemoryRouter>
-    );
+    renderSettings('libraries');
 
     const refreshButton = screen.getByRole('button', { name: /Refresh libraries/i });
     fireEvent.click(refreshButton);
@@ -417,11 +406,7 @@ describe('SettingsPage', () => {
       isItemExcluded: vi.fn(() => false),
     });
 
-    render(
-      <MemoryRouter>
-        <SettingsPage />
-      </MemoryRouter>
-    );
+    renderSettings('libraries');
 
     const refreshButton = screen.getByRole('button', { name: /Refresh libraries/i });
     expect(refreshButton).toBeDisabled();
@@ -513,7 +498,7 @@ describe('SettingsPage', () => {
     expect(status).toHaveTextContent('Saving settings…');
   });
 
-  it('saves changes via the global save buttons', async () => {
+  it('saves changes from the save bar on any tab', async () => {
     const mockSave = vi.fn().mockResolvedValue({});
     const mockRevert = vi.fn();
     useTheme.mockReturnValue({
@@ -547,7 +532,7 @@ describe('SettingsPage', () => {
     );
 
     const saveButtons = screen.getAllByRole('button', { name: /Save Changes/i });
-    expect(saveButtons).toHaveLength(2);
+    expect(saveButtons).toHaveLength(1);
 
     fireEvent.click(saveButtons[0]);
 
@@ -555,7 +540,8 @@ describe('SettingsPage', () => {
       expect(mockSave).toHaveBeenCalledTimes(1);
     });
 
-    fireEvent.click(saveButtons[1]);
+    fireEvent.click(screen.getByRole('tab', { name: 'Libraries' }));
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
 
     await waitFor(() => {
       expect(mockSave).toHaveBeenCalledTimes(2);
@@ -608,13 +594,9 @@ describe('SettingsPage', () => {
       setLibraryMappings: mockSetLibraryMappings,
     });
 
-    render(
-      <MemoryRouter>
-        <SettingsPage />
-      </MemoryRouter>
-    );
+    renderSettings('libraries');
 
-    const openModalButton = screen.getAllByRole('button', { name: 'Set asset folder' })[0];
+    const openModalButton = screen.getByRole('button', { name: 'Set asset folder for Movies' });
     fireEvent.click(openModalButton);
 
     const clearButton = await screen.findByRole('button', { name: 'Clear asset folder' });
@@ -762,20 +744,69 @@ describe('SettingsPage', () => {
       isItemExcluded: vi.fn(() => false),
     });
 
-    const { container } = render(
-      <MemoryRouter>
-        <SettingsPage />
-      </MemoryRouter>
-    );
+    const { container } = renderSettings('plex');
 
     const token = container.querySelector('input[name="plexToken"]');
-    const password = container.querySelector('input[name="authPassword"]');
     expect(token).toHaveValue('');
     expect(token).toHaveAttribute('placeholder', 'Saved (type a new one to change it)');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Login' }));
+    const password = container.querySelector('input[name="authPassword"]');
     expect(password).toHaveValue('');
     expect(password).toHaveAttribute('placeholder', 'Saved (type a new one to change it)');
     expect(
       screen.getByText('Login is currently enabled. Save changes to update the username or password.')
     ).toBeInTheDocument();
+  });
+
+  it('shows one section at a time and switches with the tabs', () => {
+    useTheme.mockReturnValue({
+      theme: 'dark',
+      savedTheme: 'dark',
+      plexUrl: 'http://plex.local',
+      plexToken: '',
+      savedSettings: { plexUrl: 'http://plex.local', plexTokenSet: true },
+      libraryMappings: [{ library: 'Movies', assetPath: '/assets/Movies2', collectionsPath: '' }],
+      savedLibraryMappings: [{ library: 'Movies', assetPath: '/assets/Movies', collectionsPath: '' }],
+      libraries: [{ name: 'Movies', type: 'movie', key: '1', assetPath: '/assets/Movies', collectionsPath: '' }],
+      librariesLoading: false,
+      librariesError: null,
+      loading: false,
+      saving: false,
+      error: null,
+      libraryMappingsDirty: true,
+      hasUnsavedChanges: true,
+      applyTheme: vi.fn(),
+      updateSettings: vi.fn(),
+      saveSettings: vi.fn(),
+      revertSettings: vi.fn(),
+      refreshLibraries: vi.fn(),
+      setLibraryMappings: vi.fn(),
+      exclusions: [{ library: 'Movies', ratingKey: '9', type: 'movie', title: 'Hidden Film' }],
+      exclusionsLoading: false,
+      exclusionsError: null,
+      refreshExclusions: vi.fn(),
+      includeItem: vi.fn(),
+    });
+
+    renderSettings();
+
+    expect(screen.getByRole('tab', { name: /Overview/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { name: 'Setup Check' })).toBeInTheDocument();
+    expect(screen.queryByText('Hidden Film')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('1 unsaved')).toBeInTheDocument();
+    expect(screen.getByText('You have unsaved changes')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Exclusions/ }));
+    expect(screen.getByText('Hidden Film')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Setup Check' })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole('tab', { name: /Exclusions/ }), { key: 'ArrowLeft' });
+    expect(screen.getByRole('tab', { name: 'Appearance' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Libraries/ }));
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(screen.getByText('/assets/Movies2')).toBeInTheDocument();
   });
 });
