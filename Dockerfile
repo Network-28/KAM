@@ -1,5 +1,5 @@
 # The UI build is plain files, so build it once on the runner instead of under emulation.
-FROM --platform=$BUILDPLATFORM node:20 AS frontend-build
+FROM --platform=$BUILDPLATFORM node:25 AS frontend-build
 WORKDIR /workspace
 COPY frontend/package*.json ./
 RUN npm ci
