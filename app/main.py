@@ -56,6 +56,7 @@ from .routers import (
     collections,
     exclusions,
     fileproxy,
+    import_jobs,
     imports,
     items,
     libraries,
@@ -78,6 +79,7 @@ app.include_router(upload.router)
 app.include_router(tv.router)
 app.include_router(movie.router)
 app.include_router(settings.router)
+app.include_router(import_jobs.router)
 app.include_router(imports.router)
 app.include_router(fileproxy.router)
 app.include_router(plex_proxy.router)

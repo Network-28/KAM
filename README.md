@@ -249,6 +249,10 @@ Use **Import Assets** on a library to copy what Plex currently shows into your a
 folders, choosing which artwork types to include. Individual detail pages also have
 import buttons. Anything that fails is listed under **Import Errors** so you can retry.
 
+A library import runs on the server, so it keeps going if you close the tab or your
+computer sleeps. Open the library again to see its progress, or **Stop import** to end
+it after the current item. One library import runs at a time.
+
 ### Sending artwork to Plex
 
 Each saved asset has **Send to Plex**, which uploads the local file to the matching Plex
