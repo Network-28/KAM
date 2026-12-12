@@ -5,7 +5,7 @@ import os
 import xml.etree.ElementTree as ET
 from urllib.parse import quote
 
-from ..services import exclusions, folder_overrides
+from ..services import exclusions, folder_overrides, library_cache
 from ..services import plex_settings
 from ..services.plex_assets import build_plex_asset_url, build_plex_proxy_url
 from ..services import resolve as resolve_service
@@ -384,6 +384,20 @@ def _library_rows(
     _sort_item_rows(rows, sort)
     return rows
 
+def _cached_library_rows(
+    library: str,
+    query: Optional[str] = None,
+    sort: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """`_library_rows`, reused for a short time across requests.
+
+    Only the library page uses this. Cleanup audits always read Plex fresh,
+    so a just-added item can never look orphaned.
+    """
+    cfg = plex_settings.get_plex_config()
+    key = ("library_rows", cfg.url, library, (query or "").strip(), sort or "")
+    return library_cache.get_or_load(key, lambda: _library_rows(library, query, sort))
+
 # ---------- Local folder & poster helpers ----------
 
 
@@ -570,7 +584,7 @@ def list_items(
     resolver = _RequestDirectoryResolver(library)
 
     if counts_only:
-        rows = _library_rows(library, query, sort)
+        rows = _cached_library_rows(library, query, sort)
         excluded_keys = _excluded_rating_keys(library)
         not_ready_count = 0
         total_count = 0
@@ -618,7 +632,7 @@ def list_items(
                 "not_ready_count": None,
             }
 
-        rows = _library_rows(library, query, sort)
+        rows = _cached_library_rows(library, query, sort)
         excluded_keys = _excluded_rating_keys(library)
         visible_rows = [it for it in rows if it["ratingKey"] not in excluded_keys]
         total_count = len(visible_rows)
@@ -638,7 +652,7 @@ def list_items(
             "not_ready_count": None,
         }
 
-    rows = _library_rows(library, query, sort)
+    rows = _cached_library_rows(library, query, sort)
     excluded_keys = _excluded_rating_keys(library)
 
     enriched: List[Dict[str, Any]] = []

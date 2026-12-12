@@ -14,6 +14,9 @@ import {
 import { normalizePoster } from '../utils/items.js';
 
 const PAGE_SIZE = 60;
+// Whole-library reads (bulk import, Mapping Scan) ask for the largest page the
+// API allows, so a big library takes a handful of requests instead of dozens.
+const FETCH_ALL_PAGE_SIZE = 500;
 const COLLECTIONS_LIBRARY = 'Collections';
 const PREFETCH_TTL_MS = 60 * 1000;
 
@@ -415,7 +418,7 @@ export function useLibraryItems({ initialLibrary, enabled = true, collectionsOnl
       } else if (base !== '/collections') {
         params.set('library', lib);
       }
-      params.set('page_size', String(PAGE_SIZE));
+      params.set('page_size', String(FETCH_ALL_PAGE_SIZE));
       if (searchTerm) {
         params.set('query', searchTerm);
       }
