@@ -1,5 +1,28 @@
 # Changelog
 
+## 8.2.0 — 2026-12-12
+
+Faster library pages, imports that keep running, and better Docker support. No action is
+needed; the new container options are optional.
+
+- **Need Attention, item counts, Import Assets and Mapping Scan are much faster** on large
+  libraries. KAM reuses a Plex library listing for 60 seconds instead of fetching the whole
+  library again for every page (`KAM_LIBRARY_CACHE_SECONDS` changes this; `0` turns it off).
+  New asset folders and uploads still show up straight away.
+- **Import Assets for a whole library now runs on the server.** It keeps going if you close
+  the tab or your computer sleeps. Open the library again to see its progress, or use
+  **Stop import** to end it after the current item.
+- **You stay signed in across updates and restarts.** Sign-ins are saved in
+  `sessions.json` next to your settings (only digests of the cookies, never the cookies
+  themselves).
+- **New `PUID`, `PGID` and `UMASK` options** let KAM run as your own user, so the artwork
+  it writes isn't owned by root. On Unraid use `PUID=99` and `PGID=100`. Leaving them unset
+  keeps the old behaviour.
+- **ARM64 images** are now published alongside x86-64, for Synology, Raspberry Pi and
+  Apple Silicon hosts.
+- The container now reports its health to Docker and Unraid (`/healthz`), and the image is
+  built from pinned dependency versions.
+
 ## 8.1.0 — 2026-10-16
 
 Your Plex token and login password now stay on the server. No action is needed.
