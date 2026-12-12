@@ -310,6 +310,18 @@ variables cover paths and deployment options.
 | `KAM_THUMBNAIL_CACHE` | `<settings folder>/cache/thumbnails` | Where resized copies of artwork are kept. |
 | `KAM_LEGACY_STATE_ROOT` | — | Older state folder to read folder assignments from after a migration. |
 
+### User and permissions
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PUID` | — (root) | User ID KAM runs as, so the artwork it writes is owned by that user. On Unraid use `99`. |
+| `PGID` | — (root) | Group ID KAM runs as. On Unraid use `100`. Set it together with `PUID`. |
+| `UMASK` | image default (`022`) | Permission mask for new files and folders, such as `002` to let the group edit them. |
+
+With `PUID` and `PGID` set, KAM hands its own state folder (`/config`) to that user
+when it starts, so settings saved by an earlier version keep working. It never changes
+the owner of anything under `/assets`; that user needs write access there.
+
 ### Plex and logging
 
 | Variable | Default | Purpose |

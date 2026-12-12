@@ -15,6 +15,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Drops to PUID:PGID and applies UMASK when they're set (see the script).
+COPY docker/entrypoint.sh /usr/local/bin/kam-entrypoint
+RUN chmod 0755 /usr/local/bin/kam-entrypoint
+ENTRYPOINT ["/usr/local/bin/kam-entrypoint"]
+
 COPY requirements.txt /tmp/requirements.txt
 RUN python -m pip install --upgrade pip && \
     pip install --no-cache-dir -r /tmp/requirements.txt
