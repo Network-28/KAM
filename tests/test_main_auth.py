@@ -72,3 +72,13 @@ def test_none_mode_runs_without_a_login(tmp_path, monkeypatch):
 
     assert client.get("/api/settings").status_code == 200
     assert client.get("/auth/status").json()["authenticated"] is True
+
+
+def test_healthz_needs_no_login(tmp_path, monkeypatch):
+    client, _ = _client(tmp_path, monkeypatch)
+
+    response = client.get("/healthz")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+    assert client.get("/api/settings").status_code == 401
