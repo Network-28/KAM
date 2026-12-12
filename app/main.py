@@ -27,6 +27,12 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="KAM", lifespan=lifespan)
 
+
+@app.get("/healthz", include_in_schema=False)
+async def healthz():
+    """Liveness check for Docker's HEALTHCHECK. Needs no login and reveals nothing."""
+    return {"status": "ok"}
+
 # The bundled UI is same-origin and needs no CORS. A wildcard policy would let
 # any website a user visits read /api/settings (including the Plex token) from
 # an install without a login, so cross-origin access is opt-in.
@@ -50,6 +56,7 @@ from .routers import (
     collections,
     exclusions,
     fileproxy,
+    import_jobs,
     imports,
     items,
     libraries,
@@ -72,6 +79,7 @@ app.include_router(upload.router)
 app.include_router(tv.router)
 app.include_router(movie.router)
 app.include_router(settings.router)
+app.include_router(import_jobs.router)
 app.include_router(imports.router)
 app.include_router(fileproxy.router)
 app.include_router(plex_proxy.router)
@@ -111,7 +119,7 @@ async def enforce_auth(request: Request, call_next):
     # /assets serves the user's artwork folders, so it needs a login like the
     # API does; only the UI's own build files and the login flow are public.
     exempt_prefixes = ("/spa-assets", "/auth/")
-    exempt_exact = {"/login", "/favicon.ico", "/favicon.svg"}
+    exempt_exact = {"/login", "/favicon.ico", "/favicon.svg", "/healthz"}
 
     if path in exempt_exact or path.startswith(exempt_prefixes):
         return await call_next(request)

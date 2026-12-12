@@ -36,6 +36,9 @@ function mockLibraryContext(overrides = {}) {
   return context;
 }
 
+const jsonResponse = (body, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+
 function LocationProbe() {
   const location = useLocation();
   return <span data-testid="location">{`${location.pathname}${location.search}`}</span>;
@@ -44,10 +47,12 @@ function LocationProbe() {
 describe('LibraryPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal('fetch', vi.fn(() => jsonResponse({ job: null })));
   });
 
   afterEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('refreshes the not-ready count when the library route is entered', async () => {
@@ -179,5 +184,85 @@ describe('LibraryPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Movies Collections' })).toBeInTheDocument();
     expect(screen.getByText('Collections', { selector: '.page-eyebrow' })).toBeInTheDocument();
+  });
+
+  describe('bulk import', () => {
+    it('starts a server import and shows its result', async () => {
+      const context = mockLibraryContext({ notReadyCount: 0 });
+      const doneJob = {
+        id: 'job1',
+        library: 'Movies',
+        status: 'done',
+        phase: 'done',
+        total: 2,
+        processed: 2,
+        skipped: 0,
+        failures: [],
+        receipt: { imported: 4, overwritten: 0, skipped: 0, failed: 0 },
+      };
+      const fetchMock = vi.fn((url, options) => {
+        if (url === '/api/import/jobs' && options?.method === 'POST') {
+          return jsonResponse({ ...doneJob, status: 'running', phase: 'preparing', processed: 0, total: 0 });
+        }
+        if (url === '/api/import/jobs/current') {
+          return jsonResponse({ job: fetchMock.started ? doneJob : null });
+        }
+        return jsonResponse({});
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      render(
+        <MemoryRouter initialEntries={['/libraries?lib=Movies']}>
+          <LibraryPage />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /import assets/i }));
+      fetchMock.started = true;
+      fireEvent.click(screen.getByRole('button', { name: /^go$/i }));
+
+      await waitFor(() => expect(screen.getByText('Import complete.')).toBeInTheDocument(), { timeout: 3000 });
+      const post = fetchMock.mock.calls.find(([url, opts]) => url === '/api/import/jobs' && opts?.method === 'POST');
+      expect(JSON.parse(post[1].body)).toMatchObject({
+        library: 'Movies',
+        options: { poster: true, background: true },
+      });
+      expect(context.reload).toHaveBeenCalled();
+    });
+
+    it('picks up an import that is already running for this library', async () => {
+      mockLibraryContext({ notReadyCount: 0 });
+      const fetchMock = vi.fn((url) => {
+        if (url === '/api/import/jobs/current') {
+          return jsonResponse({
+            job: {
+              id: 'job2',
+              library: 'Movies',
+              status: 'running',
+              phase: 'importing',
+              total: 10,
+              processed: 3,
+              skipped: 0,
+              failures: [],
+              receipt: { imported: 6, overwritten: 0, skipped: 0, failed: 0 },
+            },
+          });
+        }
+        return jsonResponse({});
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      render(
+        <MemoryRouter initialEntries={['/libraries?lib=Movies']}>
+          <LibraryPage />
+        </MemoryRouter>
+      );
+
+      await waitFor(() => expect(screen.getByText('Importing assets from Plex… 3/10')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: /stop import/i }));
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenCalledWith('/api/import/jobs/current/cancel', { method: 'POST' })
+      );
+    });
   });
 });

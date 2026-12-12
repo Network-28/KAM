@@ -22,6 +22,7 @@ function ImportStatusPanel({
   errorNoun = 'import error',
   modalId = 'importErrorsDialog',
   onViewErrors = null,
+  onCancel = null,
 }) {
   const formattedErrors = useMemo(() => {
     if (!Array.isArray(errors)) return [];
@@ -125,6 +126,11 @@ function ImportStatusPanel({
             </div>
           ))}
         </dl>
+      ) : null}
+      {onCancel ? (
+        <button type="button" className="error-trigger" onClick={onCancel}>
+          Stop import
+        </button>
       ) : null}
       {hasErrors ? (
         <button

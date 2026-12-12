@@ -111,7 +111,8 @@ Season artwork and title cards are flat files in the show folder. KAM does not u
 
 ## Requirements
 
-- **Docker** (Linux, Unraid, macOS, or Windows).
+- **Docker** (Linux, Unraid, macOS, or Windows) on an x86-64 or ARM64 machine
+  (images are published for `linux/amd64` and `linux/arm64`).
 - **Plex Media Server** and a Plex token
   ([how to find your token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/)).
 - **Kometa** set up to create asset folders (see below).
@@ -248,6 +249,10 @@ Use **Import Assets** on a library to copy what Plex currently shows into your a
 folders, choosing which artwork types to include. Individual detail pages also have
 import buttons. Anything that fails is listed under **Import Errors** so you can retry.
 
+A library import runs on the server, so it keeps going if you close the tab or your
+computer sleeps. Open the library again to see its progress, or **Stop import** to end
+it after the current item. One library import runs at a time.
+
 ### Sending artwork to Plex
 
 Each saved asset has **Send to Plex**, which uploads the local file to the matching Plex
@@ -309,12 +314,25 @@ variables cover paths and deployment options.
 | `KAM_THUMBNAIL_CACHE` | `<settings folder>/cache/thumbnails` | Where resized copies of artwork are kept. |
 | `KAM_LEGACY_STATE_ROOT` | — | Older state folder to read folder assignments from after a migration. |
 
+### User and permissions
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PUID` | — (root) | User ID KAM runs as, so the artwork it writes is owned by that user. On Unraid use `99`. |
+| `PGID` | — (root) | Group ID KAM runs as. On Unraid use `100`. Set it together with `PUID`. |
+| `UMASK` | image default (`022`) | Permission mask for new files and folders, such as `002` to let the group edit them. |
+
+With `PUID` and `PGID` set, KAM hands its own state folder (`/config`) to that user
+when it starts, so settings saved by an earlier version keep working. It never changes
+the owner of anything under `/assets`; that user needs write access there.
+
 ### Plex and logging
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `PLEX_VERIFY_SSL` | `true` | Set to `false` for a Plex server with a self-signed HTTPS certificate. |
 | `KAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, or `ERROR`. |
+| `KAM_LIBRARY_CACHE_SECONDS` | `60` | How long the library page reuses a Plex library listing. `0` always asks Plex. Cleanup audits always ask Plex. |
 
 ### Authentication and access
 
@@ -325,6 +343,7 @@ variables cover paths and deployment options.
 | `KAM_AUTH_PASSWORD` | from Settings | Built-in login password. Setting it skips the first-run setup screen. |
 | `KAM_AUTH_COOKIE` | `kam_auth` | Session cookie name. |
 | `KAM_AUTH_TOKEN_TTL_SECONDS` | `604800` (7 days) | How long a login lasts. |
+| `KAM_SESSIONS_PATH` | `<settings folder>/sessions.json` | Where sign-ins are saved so they survive restarts and updates. |
 | `KAM_AUTH_COOKIE_SECURE` | auto | `true` forces an HTTPS-only cookie; auto-detected otherwise. |
 | `KAM_CORS_ORIGINS` | off | Comma-separated origins allowed to call the API from another website. |
 
@@ -336,6 +355,7 @@ variables cover paths and deployment options.
 | `folder_overrides.json` | Folders you assigned with the folder finder or Mapping Scan. |
 | `exclusions.json` | Items hidden from KAM. |
 | `orphan_exclusions.json` | Folders hidden from the orphan audit. |
+| `sessions.json` | Current sign-ins, so updates don't sign you out. Holds only digests of the session cookies. Delete it to sign everyone out. |
 | `cache/thumbnails/` | Small copies of artwork for faster pages. Safe to delete; KAM rebuilds them as needed. |
 
 Installs that stored these files in `/data` are migrated automatically: KAM keeps using
