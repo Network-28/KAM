@@ -11,18 +11,9 @@ import {
   clearImportErrorReport,
   saveImportErrorReport,
 } from '../utils/importErrors.js';
-import { isShowItem } from '../utils/items.js';
-import {
-  addImportResultToReceipt,
-  collectResultFailures,
-  createImportReceipt,
-  importAllSeasons,
-  importCollectionAssets,
-  importMovieAssets,
-  importShowPosterPreferShowEndpoint,
-  pushFailureEntry,
-  summarizeImportResult,
-} from '../utils/importers.js';
+import { summarizeImportResult } from '../utils/importers.js';
+
+const IMPORT_POLL_MS = 1000;
 
 const IMPORT_PREPARING_LABELS = [
   'Preparing import...',
@@ -187,7 +178,6 @@ function LibraryPage({ collectionsOnly = false }) {
     error,
     reload,
     refreshNotReadyCount,
-    fetchAllForLibrary,
     updateItem,
   } = useLibraryItemsContext();
 
@@ -262,7 +252,6 @@ function LibraryPage({ collectionsOnly = false }) {
     receipt: null,
   });
   const hideTimerRef = useRef();
-  const preparingTimerRef = useRef();
   const [isImporting, setIsImporting] = useState(false);
   const [importOptionsOpen, setImportOptionsOpen] = useState(false);
   const [importOptions, setImportOptions] = useState(() => defaultImportOptionsForLibrary(library));
@@ -289,7 +278,6 @@ function LibraryPage({ collectionsOnly = false }) {
   useEffect(
     () => () => {
       clearTimeout(hideTimerRef.current);
-      clearInterval(preparingTimerRef.current);
     },
     []
   );
@@ -324,6 +312,171 @@ function LibraryPage({ collectionsOnly = false }) {
     [folderModalItem, updateItem, handleCloseFolderModal, isImporting, showStatus, hideStatus, reload]
   );
 
+  const pollTimerRef = useRef();
+  const activeJobIdRef = useRef(null);
+
+  const stopPolling = useCallback(() => {
+    clearTimeout(pollTimerRef.current);
+    pollTimerRef.current = null;
+    activeJobIdRef.current = null;
+  }, []);
+
+  useEffect(() => () => clearTimeout(pollTimerRef.current), []);
+
+  // Shows a server-side import job, and once it ends, its final summary.
+  const renderImportJob = useCallback(
+    async (job) => {
+      const lib = job.library;
+      const failures = Array.isArray(job.failures) ? job.failures : [];
+      const receipt = job.receipt ? { ...job.receipt } : null;
+
+      if (job.status === 'running') {
+        if (job.phase === 'preparing') {
+          const elapsed = Math.max(0, Date.now() / 1000 - (job.startedAt || 0));
+          const index = Math.floor(elapsed / 3.5) % IMPORT_PREPARING_LABELS.length;
+          showStatus({ active: true, percent: 0, label: IMPORT_PREPARING_LABELS[index], errors: [] });
+          return;
+        }
+        const total = Number(job.total) || 0;
+        const processed = Number(job.processed) || 0;
+        const skippedCount = Number(job.skipped) || 0;
+        const skipSuffix = skippedCount
+          ? ` (skipping ${skippedCount} item${skippedCount === 1 ? '' : 's'} needing attention)`
+          : '';
+        showStatus({
+          active: true,
+          percent: total ? (processed / total) * 100 : 100,
+          label: `Importing assets from Plex… ${processed}/${total}${skipSuffix}`,
+          errors: failures.slice(),
+          receipt,
+        });
+        return;
+      }
+
+      setIsImporting(false);
+
+      if (job.status === 'failed') {
+        saveImportErrorReport(lib, failures, receipt);
+        showStatus({
+          active: true,
+          percent: 0,
+          label: `Import failed: ${job.error || 'unknown error'}`,
+          errors: failures.slice(),
+          receipt,
+        });
+        return;
+      }
+
+      if (job.status === 'done' && !job.total) {
+        if (failures.length) {
+          const count = failures.length;
+          saveImportErrorReport(lib, failures, receipt);
+          showStatus({
+            active: true,
+            percent: 0,
+            label: `Import skipped. ${count} item${count === 1 ? '' : 's'} need attention before bulk import.`,
+            errors: failures.slice(),
+            receipt,
+          });
+        } else {
+          showStatus({ active: true, percent: 0, label: 'Nothing to import.', errors: [] });
+          hideStatus(2000);
+        }
+        return;
+      }
+
+      await reload();
+      const percent = job.total ? ((Number(job.processed) || 0) / job.total) * 100 : 100;
+      let label = summarizeImportResult(failures);
+      if (job.status === 'cancelled') {
+        label = `Import stopped after ${Number(job.processed) || 0} of ${Number(job.total) || 0} items.`;
+      }
+      if (failures.length) {
+        saveImportErrorReport(lib, failures, receipt);
+      } else {
+        clearImportErrorReport(lib);
+      }
+      showStatus({ active: true, percent, label, errors: failures.slice(), receipt });
+    },
+    [hideStatus, reload, showStatus]
+  );
+
+  const pollImportJob = useCallback(
+    async (jobId) => {
+      if (activeJobIdRef.current !== jobId) return;
+      let job = null;
+      try {
+        const response = await fetch('/api/import/jobs/current');
+        const data = await safeJson(response);
+        if (!response.ok) throw new Error(responseErrorMessage(response, data));
+        job = data?.job || null;
+      } catch (err) {
+        // A dropped connection shouldn't end the import view; try again shortly.
+        console.warn('Failed to read import progress', err);
+      }
+      if (activeJobIdRef.current !== jobId) return;
+      if (job && job.id !== jobId) {
+        stopPolling();
+        setIsImporting(false);
+        return;
+      }
+      if (job) {
+        await renderImportJob(job);
+        if (job.status !== 'running') {
+          stopPolling();
+          return;
+        }
+      }
+      pollTimerRef.current = setTimeout(() => {
+        void pollImportJob(jobId);
+      }, IMPORT_POLL_MS);
+    },
+    [renderImportJob, stopPolling]
+  );
+
+  const followImportJob = useCallback(
+    (job) => {
+      stopPolling();
+      activeJobIdRef.current = job.id;
+      setIsImporting(true);
+      void renderImportJob(job).then(() => {
+        if (job.status === 'running') {
+          pollTimerRef.current = setTimeout(() => {
+            void pollImportJob(job.id);
+          }, IMPORT_POLL_MS);
+        } else {
+          activeJobIdRef.current = null;
+        }
+      });
+    },
+    [pollImportJob, renderImportJob, stopPolling]
+  );
+
+  // An import keeps running on the server when this page is closed; pick it
+  // up again when the library it belongs to is opened.
+  useEffect(() => {
+    const lib = (library || '').trim();
+    if (!lib) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch('/api/import/jobs/current');
+        if (!response.ok) return;
+        const data = await safeJson(response);
+        const job = data?.job;
+        if (cancelled || !job || job.status !== 'running') return;
+        if ((job.library || '').toLowerCase() !== lib.toLowerCase()) return;
+        followImportJob(job);
+      } catch (err) {
+        console.warn('Failed to check for a running import', err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      stopPolling();
+    };
+  }, [library, followImportJob, stopPolling]);
+
   const runImportAll = useCallback(async (requestedOptions = null) => {
     if (!library) return;
     const lib = library.trim();
@@ -347,205 +500,37 @@ function LibraryPage({ collectionsOnly = false }) {
       return;
     }
     setIsImporting(true);
-    const lower = lib.toLowerCase();
-    const isCollections = collectionsOnly || lower === 'collections';
-    const isTVLib = isTelevisionLibraryName(lib);
-    const failures = [];
-    const receipt = createImportReceipt();
-    let preparingLabelIndex = 0;
-
-    const stopPreparingStatus = () => {
-      if (preparingTimerRef.current) {
-        clearInterval(preparingTimerRef.current);
-        preparingTimerRef.current = null;
-      }
-    };
-
-    const showPreparingStatus = () => {
-      showStatus({
-        active: true,
-        percent: 0,
-        label: IMPORT_PREPARING_LABELS[preparingLabelIndex],
-        errors: [],
-      });
-      preparingLabelIndex = (preparingLabelIndex + 1) % IMPORT_PREPARING_LABELS.length;
-    };
-
-    stopPreparingStatus();
-    showPreparingStatus();
-    preparingTimerRef.current = setInterval(showPreparingStatus, 3500);
-
+    showStatus({ active: true, percent: 0, label: IMPORT_PREPARING_LABELS[0], errors: [] });
     try {
-      const { items: allItems = [] } = await fetchAllForLibrary(lib, query, { notReadyOnly });
-      stopPreparingStatus();
-      const readyItems = allItems.filter((item) => item?.assetReady !== false);
-      const skipped = allItems.filter((item) => item?.assetReady === false);
-      const importable = readyItems;
-      receipt.skipped = skipped.length;
-
-      skipped.forEach((skip) => {
-        const ratingKey = skip?.ratingKey ?? skip?.key ?? skip?.id;
-        const context = {
+      const response = await fetch('/api/import/jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           library: lib,
-          title: skip?.title || skip?.name || '(Untitled)',
-          folder: skip?.folderName || skip?.folder || skip?.name || skip?.title || '',
-          ratingKey,
-          type: skip?.type || '',
-          year: skip?.year ?? null,
-          isShow: isShowItem(skip, lib),
-        };
-        pushFailureEntry(failures, context, 'Item', 'Skipped (asset folder missing)');
+          query: query || null,
+          notReadyOnly: Boolean(notReadyOnly),
+          collectionsOnly: Boolean(collectionsOnly),
+          options: selectedOptions,
+        }),
       });
-
-      if (!importable.length) {
-        if (failures.length) {
-          const count = failures.length;
-          saveImportErrorReport(lib, failures, receipt);
-          showStatus({
-            active: true,
-            percent: 0,
-            label: `Import skipped. ${count} item${count === 1 ? '' : 's'} need attention before bulk import.`,
-            errors: failures.slice(),
-            receipt: { ...receipt },
-          });
-        } else {
-          showStatus({ active: true, percent: 0, label: 'Nothing to import.', errors: [] });
-          hideStatus(2000);
-        }
-        return;
+      const data = await safeJson(response);
+      if (!response.ok) {
+        throw new Error(responseErrorMessage(response, data));
       }
-
-      let processed = 0;
-      const total = importable.length;
-      const skippedCount = skipped.length;
-      const skipSuffix = skippedCount
-        ? ` (skipping ${skippedCount} item${skippedCount === 1 ? '' : 's'} needing attention)`
-        : '';
-
-      const updateProgress = () => {
-        const pct = total ? (processed / total) * 100 : 100;
-        showStatus({
-          active: true,
-          percent: pct,
-          label: `Importing assets from Plex… ${processed}/${total}${skipSuffix}`,
-          errors: failures.slice(),
-          receipt: { ...receipt },
-        });
-      };
-
-      updateProgress();
-
-      for (const item of importable) {
-        const title = item?.title || item?.name || '(Untitled)';
-        let folderName = item?.folderName || '';
-        if (!folderName && item?.assetReady !== false) {
-          folderName = item?.folder || item?.name || item?.title || '';
-        }
-        const ratingKey = item?.ratingKey ?? item?.key ?? item?.id;
-        const context = {
-          library: lib,
-          title,
-          folder: folderName,
-          ratingKey,
-          type: item?.type || '',
-          year: item?.year ?? null,
-          isShow: isShowItem(item, lib),
-        };
-
-        try {
-          if (isCollections) {
-            const result = await importCollectionAssets(lib, ratingKey, folderName, selectedOptions);
-            addImportResultToReceipt(receipt, result);
-            collectResultFailures(failures, context, result);
-          } else if (isTVLib || isShowItem(item, lib)) {
-            let showData = null;
-            if (ratingKey != null) {
-              try {
-                const url = `/api/show?library=${encodeURIComponent(lib)}&ratingKey=${encodeURIComponent(ratingKey)}`;
-                const response = await fetch(url);
-                const data = await safeJson(response);
-                if (!response.ok) {
-                  throw new Error(responseErrorMessage(response, data));
-                }
-                showData = data;
-              } catch (err) {
-                pushFailureEntry(failures, context, 'Show Lookup', err?.message || String(err));
-              }
-            }
-            const showFolder = showData?.folderName || folderName;
-            const seasonsMeta = Array.isArray(showData?.seasons) ? showData.seasons : [];
-            const showResult = await importShowPosterPreferShowEndpoint(lib, ratingKey, showFolder, selectedOptions);
-            addImportResultToReceipt(receipt, showResult);
-            collectResultFailures(failures, context, showResult);
-            const wantsSeasonPosters = Boolean(selectedOptions.seasonPosters);
-            const wantsSeasonBackgrounds = Boolean(selectedOptions.seasonBackgrounds);
-            const hasSeasonPosterResults = Array.isArray(showResult.seasons) && showResult.seasons.length > 0;
-            const hasSeasonBackgroundResults =
-              Array.isArray(showResult.seasonBackgrounds) && showResult.seasonBackgrounds.length > 0;
-            const needsSeasonFallback =
-              seasonsMeta.length &&
-              ((wantsSeasonPosters && !hasSeasonPosterResults) ||
-                (wantsSeasonBackgrounds && !hasSeasonBackgroundResults));
-            if (needsSeasonFallback) {
-              const seasonResult = await importAllSeasons(lib, showFolder, seasonsMeta, ratingKey, {
-                posters: wantsSeasonPosters && !hasSeasonPosterResults,
-                backgrounds: wantsSeasonBackgrounds && !hasSeasonBackgroundResults,
-              });
-              addImportResultToReceipt(receipt, seasonResult);
-              collectResultFailures(failures, context, seasonResult);
-            }
-          } else {
-            const result = await importMovieAssets(lib, ratingKey, folderName, selectedOptions);
-            addImportResultToReceipt(receipt, result);
-            collectResultFailures(failures, context, result);
-          }
-        } catch (err) {
-          pushFailureEntry(failures, context, 'Import', err?.message || String(err));
-        }
-
-        processed += 1;
-        updateProgress();
-      }
-
-      await reload();
-      receipt.failed = Math.max(receipt.failed, failures.length);
-
-      if (failures.length) {
-        saveImportErrorReport(lib, failures, receipt);
-        showStatus({
-          active: true,
-          percent: 100,
-          label: summarizeImportResult(failures),
-          errors: failures.slice(),
-          receipt: { ...receipt },
-        });
-      } else {
-        showStatus({
-          active: true,
-          percent: 100,
-          label: 'Import complete.',
-          errors: [],
-          receipt: { ...receipt },
-        });
-        clearImportErrorReport(lib);
-      }
+      followImportJob(data);
     } catch (err) {
-      const message = `Import failed: ${err?.message || err}`;
-      pushFailureEntry(failures, { library: lib, title: '', folder: '' }, 'Import', message);
-      receipt.failed = Math.max(receipt.failed, failures.length);
-      saveImportErrorReport(lib, failures, receipt);
-      showStatus({
-        active: true,
-        percent: 0,
-        label: message,
-        errors: failures.slice(),
-        receipt: { ...receipt },
-      });
-    } finally {
-      stopPreparingStatus();
       setIsImporting(false);
+      showStatus({ active: true, percent: 0, label: `Import failed: ${err?.message || err}`, errors: [] });
     }
-  }, [collectionsOnly, library, fetchAllForLibrary, query, notReadyOnly, reload, showStatus, hideStatus, unresolvedCount]);
+  }, [collectionsOnly, library, query, notReadyOnly, showStatus, hideStatus, unresolvedCount, followImportJob]);
+
+  const handleCancelImport = useCallback(async () => {
+    try {
+      await fetch('/api/import/jobs/current/cancel', { method: 'POST' });
+    } catch (err) {
+      console.warn('Failed to stop the import', err);
+    }
+  }, []);
 
   const handleImportAll = useCallback(() => {
     if (!library) return;
@@ -653,6 +638,7 @@ function LibraryPage({ collectionsOnly = false }) {
               errors={importState.errors}
               receipt={importState.receipt}
               onViewErrors={handleViewImportErrors}
+              onCancel={isImporting ? handleCancelImport : null}
             />
           </LibraryToolbar>
         </div>
