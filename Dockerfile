@@ -7,7 +7,7 @@ COPY frontend/ ./
 COPY app/web/fallback.png ./app/web/fallback.png
 RUN npm run build
 
-FROM python:3.11-slim
+FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
