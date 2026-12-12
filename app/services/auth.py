@@ -8,6 +8,7 @@ import os
 import secrets
 import threading
 import time
+from pathlib import Path
 from typing import Optional
 
 from fastapi import Request
@@ -23,6 +24,7 @@ _AUTH_MODE_ENV = "KAM_AUTH_MODE"
 _COOKIE_NAME_ENV = "KAM_AUTH_COOKIE"
 _TOKEN_TTL_ENV = "KAM_AUTH_TOKEN_TTL_SECONDS"
 _COOKIE_SECURE_ENV = "KAM_AUTH_COOKIE_SECURE"
+_SESSIONS_PATH_ENV = "KAM_SESSIONS_PATH"
 
 _AUTH_MODE_BUILTIN = "builtin"
 _AUTH_MODE_REVERSE_PROXY = "reverse_proxy"
@@ -39,7 +41,9 @@ _SETUP_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
 _LOCK = threading.Lock()
 # token -> (expiry, credentials fingerprint at login)
+# sha256(token) -> (expiry, credentials fingerprint), mirrored to sessions_path().
 _SESSIONS: dict[str, tuple[float, str]] = {}
+_SESSIONS_LOADED_FROM: Optional[str] = None
 # client address -> failed login and setup timestamps inside the window
 _FAILED_LOGINS: dict[str, list[float]] = {}
 # One-time code that proves the first-run setup is done by the server's owner.
@@ -261,12 +265,77 @@ def _credentials_fingerprint() -> str:
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
+def sessions_path() -> Path:
+    """Where sign-ins are saved, so they survive a restart or an update."""
+    override = os.getenv(_SESSIONS_PATH_ENV, "").strip()
+    if override:
+        return Path(override)
+    return settings_service.get_storage_path().parent / "sessions.json"
+
+
+def _session_key(token: str) -> str:
+    # Only a digest of each token is kept, in memory and on disk, so the
+    # saved file can't be used to sign in.
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _load_sessions_locked() -> None:
+    global _SESSIONS_LOADED_FROM
+    path = sessions_path()
+    if _SESSIONS_LOADED_FROM == str(path):
+        return
+    _SESSIONS.clear()
+    _SESSIONS_LOADED_FROM = str(path)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return
+    except Exception as exc:
+        logger.warning("Ignoring unreadable sessions file %s: %s", path, exc)
+        return
+    now = time.time()
+    entries = raw.get("sessions") if isinstance(raw, dict) else None
+    for key, value in (entries or {}).items():
+        try:
+            expiry, fingerprint = float(value[0]), str(value[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if isinstance(key, str) and expiry > now:
+            _SESSIONS[key] = (expiry, fingerprint)
+
+
+def _save_sessions_locked() -> None:
+    path = sessions_path()
+    payload = {"version": 1, "sessions": {k: [v[0], v[1]] for k, v in _SESSIONS.items()}}
+    tmp_path = path.with_name(path.name + ".tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle)
+        os.replace(tmp_path, path)
+    except Exception as exc:
+        # Sign-ins still work; they just won't survive a restart.
+        logger.warning("Couldn't save sign-ins to %s: %s", path, exc)
+
+
+def _prune_expired_locked(now: float) -> bool:
+    expired = [key for key, (expiry, _) in _SESSIONS.items() if expiry < now]
+    for key in expired:
+        _SESSIONS.pop(key, None)
+    return bool(expired)
+
+
 def create_session() -> str:
     token = secrets.token_urlsafe(32)
-    expiry = time.time() + token_ttl_seconds()
+    now = time.time()
+    expiry = now + token_ttl_seconds()
     fingerprint = _credentials_fingerprint()
     with _LOCK:
-        _SESSIONS[token] = (expiry, fingerprint)
+        _load_sessions_locked()
+        _prune_expired_locked(now)
+        _SESSIONS[_session_key(token)] = (expiry, fingerprint)
+        _save_sessions_locked()
     return token
 
 
@@ -275,27 +344,32 @@ def validate_session(token: Optional[str]) -> bool:
         return False
     now = time.time()
     fingerprint = _credentials_fingerprint()
+    key = _session_key(token)
     with _LOCK:
-        session = _SESSIONS.get(token)
-        if not session or session[0] < now or session[1] != fingerprint:
-            _SESSIONS.pop(token, None)
-            return False
-        return True
+        _load_sessions_locked()
+        session = _SESSIONS.get(key)
+        if session and session[0] >= now and session[1] == fingerprint:
+            return True
+        if session:
+            _SESSIONS.pop(key, None)
+            _save_sessions_locked()
+        return False
 
 
 def clear_session(token: Optional[str]) -> None:
     if not token:
         return
     with _LOCK:
-        _SESSIONS.pop(token, None)
+        _load_sessions_locked()
+        if _SESSIONS.pop(_session_key(token), None):
+            _save_sessions_locked()
 
 
 def clear_expired() -> None:
-    now = time.time()
     with _LOCK:
-        expired = [token for token, (expiry, _) in _SESSIONS.items() if expiry < now]
-        for token in expired:
-            _SESSIONS.pop(token, None)
+        _load_sessions_locked()
+        if _prune_expired_locked(time.time()):
+            _save_sessions_locked()
 
 
 def _recent_failures(client: str, now: float) -> list[float]:

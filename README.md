@@ -325,6 +325,7 @@ variables cover paths and deployment options.
 | `KAM_AUTH_PASSWORD` | from Settings | Built-in login password. Setting it skips the first-run setup screen. |
 | `KAM_AUTH_COOKIE` | `kam_auth` | Session cookie name. |
 | `KAM_AUTH_TOKEN_TTL_SECONDS` | `604800` (7 days) | How long a login lasts. |
+| `KAM_SESSIONS_PATH` | `<settings folder>/sessions.json` | Where sign-ins are saved so they survive restarts and updates. |
 | `KAM_AUTH_COOKIE_SECURE` | auto | `true` forces an HTTPS-only cookie; auto-detected otherwise. |
 | `KAM_CORS_ORIGINS` | off | Comma-separated origins allowed to call the API from another website. |
 
@@ -336,6 +337,7 @@ variables cover paths and deployment options.
 | `folder_overrides.json` | Folders you assigned with the folder finder or Mapping Scan. |
 | `exclusions.json` | Items hidden from KAM. |
 | `orphan_exclusions.json` | Folders hidden from the orphan audit. |
+| `sessions.json` | Current sign-ins, so updates don't sign you out. Holds only digests of the session cookies. Delete it to sign everyone out. |
 | `cache/thumbnails/` | Small copies of artwork for faster pages. Safe to delete; KAM rebuilds them as needed. |
 
 Installs that stored these files in `/data` are migrated automatically: KAM keeps using
