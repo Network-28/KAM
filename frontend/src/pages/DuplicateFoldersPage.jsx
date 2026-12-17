@@ -285,7 +285,7 @@ function DuplicateFoldersPage() {
                 <div className="duplicate-folder-heading">
                   <div>
                     <span className="page-eyebrow">{group.folders.length} matching folders</span>
-                    <h2>{group.title}{group.year ? <span> ({group.year})</span> : null}</h2>
+                    <h2>{group.title}{group.year ? <>{' '}<span>({group.year})</span></> : null}</h2>
                   </div>
                   <button
                     type="button"
