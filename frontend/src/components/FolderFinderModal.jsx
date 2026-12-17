@@ -122,6 +122,9 @@ function FolderFinderModal({
   const [currentAbsolute, setCurrentAbsolute] = useState('');
   const debounceRef = useRef();
   const isAtRootRef = useRef(false);
+  const requestIdRef = useRef(0);
+  const currentPathRef = useRef('');
+  const loadedSearchRef = useRef('');
 
   useEffect(() => {
     if (!isOpen) {
@@ -212,9 +215,14 @@ function FolderFinderModal({
       if (isSettingsMode) params.set('settings', 'true');
       if (!isSettingsMode) params.set('allowBeyondMapping', 'true');
 
+      // Only the newest request may update the view; an older response that
+      // arrives late would otherwise replace the folder the user just opened.
+      const requestId = ++requestIdRef.current;
+      const isStale = () => requestId !== requestIdRef.current;
       try {
         const response = await fetch(`/api/asset-folders?${params.toString()}`);
         const data = await response.json();
+        if (isStale()) return;
         if (!response.ok) {
           const message = data?.detail || data?.error || `${response.status} ${response.statusText}`;
           throw new Error(message);
@@ -240,13 +248,15 @@ function FolderFinderModal({
           (parentPath ? joinFsPath(effectiveRoot, parentPath) : effectiveRoot);
         const normalizedParentAbsolute = normalizeFsPath(parentAbsoluteRaw);
         isAtRootRef.current = !parentPath;
+        currentPathRef.current = parentPath || '';
         setCurrentPath(parentPath || '');
         setCurrentAbsolute(normalizedParentAbsolute);
       } catch (err) {
+        if (isStale()) return;
         setResults([]);
         setError(err.message || 'Failed to load folders');
       } finally {
-        setLoading(false);
+        if (!isStale()) setLoading(false);
       }
     },
     [effectiveLibrary, isSettingsMode, target]
@@ -283,15 +293,22 @@ function FolderFinderModal({
     return () => clearTimeout(debounceRef.current);
   }, [searchInput, isOpen]);
 
+  // Reload only when the search term changes. Opening a folder or a
+  // breadcrumb loads it directly; reloading here as well made a second
+  // request that blanked the list and could land after the folder opened.
   useEffect(() => {
-    if (!isOpen) return;
-    const isSearchActive = Boolean(searchTerm);
+    if (!isOpen) {
+      loadedSearchRef.current = '';
+      return;
+    }
+    if (searchTerm === loadedSearchRef.current) return;
+    loadedSearchRef.current = searchTerm;
     loadFolders({
-      path: currentPath,
+      path: currentPathRef.current,
       query: searchTerm,
-      preserveSelection: !isSearchActive,
+      preserveSelection: !searchTerm,
     });
-  }, [searchTerm, isOpen, currentPath, loadFolders]);
+  }, [searchTerm, isOpen, loadFolders]);
 
   const breadcrumbs = useMemo(
     () => makeBreadcrumbs(currentPath, isSearching ? searchTerm : ''),
@@ -338,6 +355,7 @@ function FolderFinderModal({
   const handleOpen = (entry) => {
     if (!entry?.path) return;
     loadFolders({ path: entry.path, query: '', preserveSelection: false });
+    loadedSearchRef.current = '';
     setSearchInput('');
     setSearchTerm('');
   };
@@ -346,6 +364,7 @@ function FolderFinderModal({
     const crumbPath = crumb.path ?? '';
     const isRoot = !crumb.path && !crumb.isSearch;
     loadFolders({ path: crumbPath, query: '', preserveSelection: false, explicitParent: isRoot });
+    loadedSearchRef.current = '';
     setSearchInput('');
     setSearchTerm('');
   };
