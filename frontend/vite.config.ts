@@ -4,9 +4,9 @@ import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { resolve, join } from "node:path";
 
-const repoRoot = existsSync(resolve(__dirname, "../app/web"))
-  ? resolve(__dirname, "..")
-  : resolve(__dirname, ".");
+const repoRoot = existsSync(resolve(import.meta.dirname, "../app/web"))
+  ? resolve(import.meta.dirname, "..")
+  : resolve(import.meta.dirname, ".");
 
 const outputDir = resolve(repoRoot, "app/web");
 const spaAssetsDir = "spa-assets";
